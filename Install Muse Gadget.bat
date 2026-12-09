@@ -1,4 +1,7 @@
 @echo off
-rem Double-click installer. Runs the PowerShell installer with a policy
-rem bypass for THIS process only (nothing is changed system-wide).
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\install.ps1"
+echo This file is from the old v0.1 prototype and does not install anything.
+echo.
+echo For v0.2.0, download MuseGadgetSetup.exe from the GitHub Release:
+echo https://github.com/BROKE-N-BORED/MUSE-WINDOWS-DEVICE/releases/tag/v0.2.0
+echo Double-click that one file instead - it installs everything.
+pause

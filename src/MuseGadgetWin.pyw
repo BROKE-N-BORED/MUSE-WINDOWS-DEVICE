@@ -49,7 +49,7 @@ class App(tk.Tk):
             "the device name above.")).pack(fill="x", padx=12)
         self.log = tk.Text(self, height=12, wrap="word", state="disabled")
         self.log.pack(fill="both", expand=True, padx=12, pady=10)
-        self.say("Ready. v0.1 note: BLE pairing is the part being tested on this laptop for the first time.")
+        self.say("Ready. Note: BLE pairing is being tested on this laptop for the first time — the log here will say plainly whether it worked.")
         self.say("After pairing, the always-on Muse link (Noise) is not ported yet — see README. The app will show this honestly, not pretend.")
 
     def say(self, text):

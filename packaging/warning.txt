@@ -1,0 +1,20 @@
+PLEASE READ BEFORE INSTALLING
+
+WHOSE MUSE THIS PAIRS TO
+This program pairs this laptop ONLY to the Muse account that created
+the SDK token pasted into the app. This laptop belongs to its owner, so
+use a token from the laptop owner's own gadgets.muse.ai account - never
+someone else's token, or this laptop will pair to their Muse instead.
+Downloading this program from GitHub does not link this laptop to
+anyone's Muse or GitHub account. The token is the only thing that
+decides.
+
+WHAT PAIRING GIVES MUSE ACCESS TO
+Pairing gives Muse the SAME access to this laptop as the Windows
+account signed in on it: it can run commands (PowerShell) and read and
+write files as that account. If that account is an administrator, Muse
+gets administrator access too.
+
+Only pair with a Muse account you trust, at home, on a network you
+trust. Community pairing cannot stop an active man-in-the-middle
+attack - do not pair on public Wi-Fi.

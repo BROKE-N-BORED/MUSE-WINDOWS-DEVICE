@@ -3,3 +3,5 @@ __pycache__/
 *.zip
 sdk/
 *.muse-github-snapshot-sync.json
+build/
+packaging/muse-gadget.ico

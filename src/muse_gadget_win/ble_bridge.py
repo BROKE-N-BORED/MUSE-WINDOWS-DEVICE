@@ -19,7 +19,7 @@ This module also implements the SetupController Transport interface
 (send_packets / mtu / disconnect) on top of it.
 """
 from __future__ import annotations
-import base64, json, subprocess, threading
+import base64, json, subprocess, sys, threading
 from pathlib import Path
 from .ble_framing import CHUNK_STAGGER_S, MAX_PACKET_BYTES
 import time
@@ -30,14 +30,23 @@ TX_UUID = "d75dc4ca-7b2b-4e9c-8f0a-1d2e3f4a5b6c"
 PAIRED_FLAG_COMPANY_ID = 0xFFFF
 _ASSUMED_MTU = MAX_PACKET_BYTES + 3
 
-def helper_path() -> Path:
-    # Installed layout: <app>/BleHelper/BleHelper.exe ; dev layout: src/BleHelper/bin/...
+def helper_candidates() -> list:
+    # Frozen (PyInstaller) layout: <app>/MuseGadgetWin.exe + <app>/BleHelper/BleHelper.exe
+    # Installed source layout: <app>/BleHelper/BleHelper.exe ; dev: src/BleHelper/bin/...
     here = Path(__file__).resolve()
-    for candidate in (here.parents[1] / "BleHelper" / "BleHelper.exe",
-                      here.parents[1] / "BleHelper" / "bin" / "Release" / "net8.0-windows10.0.19041.0" / "BleHelper.exe",
-                      here.parents[2] / "BleHelper.exe"):
+    candidates = []
+    if getattr(sys, "frozen", False):
+        candidates.append(Path(sys.executable).resolve().parent / "BleHelper" / "BleHelper.exe")
+    candidates += [here.parents[1] / "BleHelper" / "BleHelper.exe",
+                   here.parents[1] / "BleHelper" / "bin" / "Release" / "net8.0-windows10.0.19041.0" / "BleHelper.exe",
+                   here.parents[1] / "BleHelper" / "bin" / "Release" / "net8.0-windows10.0.19041.0" / "win-x64" / "BleHelper.exe",
+                   here.parents[2] / "BleHelper.exe"]
+    return candidates
+
+def helper_path() -> Path:
+    for candidate in helper_candidates():
         if candidate.exists(): return candidate
-    return here.parents[1] / "BleHelper" / "BleHelper.exe"
+    return helper_candidates()[0]
 
 class BleHelperTransport:
     def __init__(self, local_name, on_write, on_disconnect, on_event=lambda e: None):
@@ -48,7 +57,7 @@ class BleHelperTransport:
     def start(self):
         exe = helper_path()
         if not exe.exists():
-            raise FileNotFoundError(f"BleHelper not found at {exe} — build it with tools/build.ps1 on Windows")
+            raise FileNotFoundError(f"BleHelper not found at {exe} — reinstall Muse Gadget for Windows from MuseGadgetSetup.exe")
         self._proc = subprocess.Popen([str(exe)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                       stderr=subprocess.DEVNULL, text=True, bufsize=1)
         threading.Thread(target=self._reader, name="ble-helper", daemon=True).start()

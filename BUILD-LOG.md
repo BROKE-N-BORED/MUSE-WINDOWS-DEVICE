@@ -1,3 +1,68 @@
+# BUILD-LOG — Muse Gadget for Windows
+
+## v0.2.0 — real Windows installer (2026-12-09)
+
+Why: Joshua's standing Release + Installer rule, restated for this build
+2026-12-09 12:59 — a real **executable installer** and an **executable
+app**, extremely simple, minimal manual effort for Fauve. v0.1 did NOT
+meet it (`.bat` installer, `.pyw` GUI, Python 3.11+ prerequisite,
+uncompiled BleHelper source). v0.1 is not presented as installable by her.
+
+What changed:
+
+- `.github/workflows/build-windows.yml` — GitHub Actions on
+  `windows-latest` is the Windows build machine (public repo, $0):
+  setup Python 3.12 + .NET 8 → run the test suite → `dotnet publish`
+  BleHelper **self-contained win-x64** (no .NET runtime needed on the
+  laptop) → generate the icon (`tools/make_icon.py`, Pillow — no binary
+  asset committed) → PyInstaller `--windowed` freeze of
+  `src/MuseGadgetWin.pyw` into **MuseGadgetWin.exe** (one-folder) →
+  assemble bundle `build/bundle/MuseGadgetWin` (exe + `BleHelper\`) →
+  Inno Setup 6 → single **`MuseGadgetSetup.exe`** → upload artifact →
+  create/update the `v0.2.0` GitHub Release with the installer as asset
+  (`gh release` with the workflow's `GITHUB_TOKEN`, tag created at the
+  built commit).
+- `packaging/installer.iss` — per-user install
+  (`PrivilegesRequired=lowest`, **no admin prompt**; chosen so Fauve can
+  finish the wizard alone), installs to
+  `%LocalAppData%\Programs\MuseGadgetWin`, Desktop + Start Menu
+  shortcuts with the icon, optional auto-start at login (unchecked
+  task), optional launch on finish, state dir
+  `%ProgramData%\MuseGadgetWin` created with `users-modify` (documented
+  trade in README), Inno uninstaller + Apps & Features entry, pairing
+  state kept on uninstall. The security/ownership warning is shown in
+  the wizard (`packaging/warning.txt` via `InfoBeforeFile`) and in the
+  app itself.
+- `ble_bridge.helper_path()` now finds `BleHelper\BleHelper.exe` next to
+  the frozen exe first (`sys.frozen`/`sys.executable`).
+- BleHelper source: added the missing
+  `Windows.Devices.Bluetooth.Advertisement` using (manufacturer data).
+- The v0.1 root `.bat` files now only point at the Release; version
+  bumped to 0.2.0.
+
+Local verification (Linux VM, before pushing):
+
+```
+PYTHONPATH=/tmp/mgw-deps:src:tests python3 -m unittest tests.test_all tests.test_packaging
+Ran 27 tests in 0.329s — OK
+```
+
+18 original protocol tests (unchanged) + 9 new packaging tests (workflow
+YAML parses and targets windows-latest and contains the dotnet /
+PyInstaller / Inno / release steps in the right order; Inno script
+bundle path matches the workflow's bundle layout and carries the
+per-user/shortcut/state-dir settings; icon generator produces a valid
+ICO — also run standalone: 30,775 bytes, ICO magic verified; version is
+0.2.0; helper candidates all end in BleHelper.exe). Python syntax check
+clean.
+
+Windows build + Release record: filled in after the Actions run
+completes — see the "v0.2.0 build record" section at the end of this
+file. BLE pairing on Fauve's Acer remains **NOT verified** (first test
+is on her laptop, with her phone/account), exactly as in v0.1.
+
+---
+
 # BUILD-LOG — Muse Gadget for Windows v0.1
 
 Date: 2026-12-09. Builder session: Linux VM (no Bluetooth, no Windows, no
