@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <RootNamespace>BleHelper</RootNamespace>
+    <AssemblyName>BleHelper</AssemblyName>
+    <Nullable>enable</Nullable>
+    <!-- WinRT APIs (Windows.Devices.Bluetooth.*) come from the Windows SDK
+         projection in Microsoft.Windows.SDK.NET.Ref, pulled in by the
+         windows TFM above. No third-party packages. -->
+  </PropertyGroup>
+</Project>
