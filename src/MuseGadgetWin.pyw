@@ -21,6 +21,12 @@ class App(tk.Tk):
         self.title(f"Muse Gadget for Windows  v{__version__}")
         self.geometry("560x520"); self.minsize(480, 440)
         ttk.Label(self, wraplength=520, justify="left", text=(
+            "WHOSE MUSE: This laptop pairs ONLY to the Muse account that created "
+            "the SDK token pasted below. Use a token from THIS laptop owner's own "
+            "gadgets.muse.ai account (Fauve's) — never someone else's token, or this "
+            "laptop will pair to their Muse instead. Downloading this program from "
+            "GitHub does not link this laptop to anyone's Muse or GitHub account; "
+            "the token you paste is the only thing that decides whose Muse it pairs to.\n\n"
             "WARNING: pairing this laptop gives Muse the SAME access as the Windows "
             "account signed in here — it can run commands and read/write files as that "
             "account. If this account is an administrator, Muse gets administrator "
@@ -31,7 +37,7 @@ class App(tk.Tk):
         self.info = ttk.Label(self, text=f"Device name:  {ident.ble_name}\nNode ID:  {ident.node_id}\n"
                                          f"Paired:  {'yes' if config.load_json(config.PAIRING_FILE) else 'no'}")
         self.info.pack(fill="x", padx=12, pady=6)
-        ttk.Label(self, text="SDK token (from gadgets.muse.ai > Account > SDK tokens — paste here, it stays on this laptop):").pack(fill="x", padx=12)
+        ttk.Label(self, wraplength=520, justify="left", text="SDK token — from the laptop owner's OWN Muse account at gadgets.muse.ai > Account > SDK tokens. This pairs to the Muse account that created the SDK token you paste. Paste here; it stays on this laptop:").pack(fill="x", padx=12)
         self.token = ttk.Entry(self, show="•", width=60)
         self.token.pack(fill="x", padx=12, pady=4)
         ttk.Button(self, text="Save token on this laptop", command=self.save_token).pack(padx=12, anchor="w")

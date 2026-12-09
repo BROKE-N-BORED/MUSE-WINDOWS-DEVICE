@@ -14,6 +14,22 @@ unchanged.
 > GAP-1 in [SPEC.md](SPEC.md). The app tells you this in its own window;
 > it does not pretend to be connected when it isn't.
 
+## Whose Muse does it pair to? — the token's owner, only
+
+**This pairs to the Muse account that created the SDK token you paste —
+and to no other account.** This laptop is Fauve's computer, so the token
+must come from **Fauve's own** gadgets.muse.ai account, created while she
+is logged in as herself, and entered on her laptop. Never use Joshua's
+token or anyone else's: whoever's token is pasted is whose Muse the
+laptop pairs to.
+
+The code being hosted in the `BROKE-N-BORED` GitHub repository changes
+nothing about that. GitHub is only public code hosting for this project:
+downloading or installing from there does **not** link this laptop to
+Joshua's Muse, Joshua's GitHub, or anyone else's account. The GitHub
+App repository-access used to publish the code was a GitHub-only step for
+putting files in that repo — it pairs nothing to anyone's Muse.
+
 ## ⚠️ What pairing means
 
 Pairing gives Muse **the same access to this laptop as the Windows
