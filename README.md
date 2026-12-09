@@ -7,14 +7,14 @@ pairing v5), same commands, designed so the real Muse app pairs with it
 unchanged.
 
 > **Status — read this first.** The pairing protocol core is built and
-> unit-tested against the upstream published test vectors, and v0.2.0 is
-> built on a real Windows builder (GitHub Actions) into a single
-> executable installer. **BLE pairing has NOT been verified yet** — that
-> can only happen on the actual laptop, with Fauve's phone and her Muse
-> account. The always-on post-pairing link (Noise session to the Muse VM)
-> is **not ported yet** — see GAP-1 in [SPEC.md](SPEC.md). The app tells
-> you this in its own window; it does not pretend to be connected when it
-> isn't.
+> unit-tested against the upstream published test vectors — in Python
+> (27 tests) and again in C# (the `community_app_v5` vector reproduces
+> byte-for-byte, full session included). **BLE pairing has NOT been
+> verified yet** — that can only happen on the actual laptop, with Fauve's
+> phone and her Muse account. The always-on post-pairing link (Noise
+> session to the Muse VM) is **not ported yet** — see GAP-1 in
+> [SPEC.md](SPEC.md). The app tells you this in its own window; it does
+> not pretend to be connected when it isn't.
 
 ## Whose Muse does it pair to? — the token's owner, only
 
@@ -37,22 +37,20 @@ account signed in on it**: it can run commands (PowerShell) and read and
 write files as that account. If that account is an administrator, Muse
 gets administrator access too. Only pair with a Muse account you trust,
 and pair at home on a network you trust — community pairing cannot stop an
-active man-in-the-middle attack. The installer shows this warning before
-it installs, and the app shows it on its main screen.
+active man-in-the-middle attack. The app shows this warning on its main
+screen.
 
 ## Install — one file, no terminal, nothing to install first
 
-1. Download **`MuseGadgetSetup.exe`** from this repo's
-   [v0.2.0 Release](https://github.com/BROKE-N-BORED/MUSE-WINDOWS-DEVICE/releases/tag/v0.2.0).
-2. Double-click it and finish the wizard (Next → Install → Finish).
-   No administrator password is asked for: it installs just for the
-   signed-in user, puts **Muse Gadget for Windows** shortcuts on the
-   desktop and in the Start Menu, and can open the app when it finishes.
-   You can also tick "start automatically when I sign in" in the wizard.
-   - There is **no Python to install, no .NET to install, no .bat
-     files** — the app (`MuseGadgetWin.exe`) and its Bluetooth helper
-     (`BleHelper.exe`) are real compiled executables inside the
-     installer.
+1. Download **`MuseGadgetSetup.exe`** from this project's GitHub
+   **Releases** page (the v0.2.0 release).
+2. Double-click it. That's the whole install: it copies itself into
+   place (`%LocalAppData%\Programs\MuseGadgetWin`), puts **Muse Gadget
+   for Windows** shortcuts on the desktop and in the Start Menu, and
+   opens the app. No administrator password, no wizard, **no Python, no
+   .NET, no .bat files** — the one exe is a self-contained Windows
+   program (app + Bluetooth, all compiled in).
+   - Inside the app you can tick "start automatically when I sign in".
 3. In the app: paste the **SDK token** from gadgets.muse.ai
    (Account → SDK tokens, on *Fauve's* account) into the box and click
    **Save token**. The token stays on this laptop.
@@ -62,52 +60,54 @@ it installs, and the app shows it on its main screen.
    app window) → accept the community-device warning → pick the Wi-Fi
    network shown.
 
-To remove it: Settings → Apps → **Muse Gadget for Windows** → Uninstall
-(Inno Setup uninstaller). The pairing state folder
-(`%ProgramData%\MuseGadgetWin`) is deliberately kept, so reinstalling
-doesn't erase a pairing.
+To remove it: use the **Remove Muse Gadget** Start Menu shortcut (or run
+the installed app with `--uninstall`). Shortcuts and the program folder
+are removed; the pairing state folder (`%ProgramData%\MuseGadgetWin`)
+is deliberately kept, so reinstalling doesn't erase a pairing.
 
-### Install design notes
+### How this build is made (no GitHub Actions)
 
-- **Per-user install, no admin prompt** — chosen so setup is one wizard
-  Fauve can finish alone. The state folder is created under
-  `%ProgramData%\MuseGadgetWin` with modify permission for this
-  laptop's signed-in users (the trade for no admin prompt: on a shared
-  PC, other local users could read the token/pairing files — this is a
-  single-user laptop, and the trade is documented here, not hidden).
-- The installer is built by `.github/workflows/build-windows.yml` on a
-  `windows-latest` GitHub Actions runner: tests run there first, then
-  BleHelper is compiled self-contained (.NET 8), the Python app is frozen
-  with PyInstaller, and Inno Setup packages both into
-  `MuseGadgetSetup.exe`, which the same workflow publishes to the
-  Release.
+The exe is **cross-built on Linux** with the .NET 8 SDK:
+`dotnet publish -r win-x64 --self-contained -p:PublishSingleFile=true`
+against `net8.0-windows10.0.19041.0` with `EnableWindowsTargeting` — one
+real Windows PE executable, verified with `file` and hashed in
+BUILD-LOG.md. The earlier GitHub Actions builder route is bypassed (the
+repo's workflow file remains, unused for this build). The exe has never
+run on Windows in the build environment — its first real run is the
+install step above, on Fauve's Acer.
 
 ## What's in here
 
-- `src/muse_gadget_win/` — Python core: pairing v5, BLE framing/setup,
-  identity/state, Muse API client, command executor (PowerShell
-  `system.run`, `file.read`/`file.write`, `device.health`), link framing.
-- `src/BleHelper/` — C#/.NET WinRT BLE peripheral helper (Python has no
-  BLE peripheral library; see SPEC.md §9), compiled in CI.
-- `src/MuseGadgetWin.pyw` — the GUI (token box, Pair button, status log),
-  frozen into `MuseGadgetWin.exe`.
-- `packaging/` — Inno Setup script + the warning shown in the wizard;
-  `tools/make_icon.py` — generates the app icon (no binary committed).
-- `.github/workflows/build-windows.yml` — the Windows build + Release.
-- `tests/` — headless unit tests incl. the upstream pairing test vector
-  and the packaging checks.
-- `SPEC.md` — the full protocol map this was built from, with sources and
-  the GAP list. `BUILD-LOG.md` — what was actually tested, with results.
-- The v0.1 prototype `.bat` files and `tools/install.ps1` are **not** used
-  by v0.2.0 (the `.bat` files now just point at the Release).
+- `src-windows/` — the shipping Windows program, pure C# (no Python
+  runtime on the laptop):
+  - `MuseGadget.Core/` — pairing v5 (P-256 ECDH, HKDF-SHA256,
+    AES-256-GCM), BLE chunk framing, identity/state, and the self-test
+    that reproduces the published `community_app_v5` vector.
+  - `MuseGadgetWin/` — the single-file WinForms app: the BLE peripheral
+    (WinRT `GattServiceProvider`, merged in — no helper process), the
+    setup controller, the Muse API client, the self-installer, and the
+    one-window GUI (token box, Pair button, status log).
+  - `MuseGadget.SelfTest/` — console runner for the vector self-test
+    (`dotnet run --project src-windows/MuseGadget.SelfTest`).
+- `src/muse_gadget_win/` — the original Python core (pairing v5, BLE
+  framing/setup, identity/state, Muse API client, command executor),
+  kept and still tested; `src/BleHelper/` — the earlier C# BLE helper
+  whose WinRT code was merged into the app above.
+- `tests/` — the Python headless unit tests (27) incl. the upstream
+  pairing test vector. `SPEC.md` — the full protocol map, with sources
+  and the GAP list. `BUILD-LOG.md` — what was actually tested, with
+  results.
+- There are **no .bat files** in this project anymore. A repo download is
+  source code for builders; the program for the laptop is only ever the
+  single exe from Releases.
 
 ## On-laptop verification (the next step)
 
 On Fauve's Acer, with her phone: install as above → Pair → confirm the
 app finds `MuseGadgetXXXXXX`, completes through Wi-Fi selection, and the
-window reports *paired*. If the helper reports
-`peripheral_role_supported: false`, that adapter can't advertise and this
-laptop can't pair this way — that answer is also a result. Then check
+window reports *paired*. If the app reports the Bluetooth adapter cannot
+advertise (peripheral role not supported), that adapter can't pair this
+way — that answer is also a result. Then check
 `%ProgramData%\MuseGadgetWin\pairing.json` exists (don't share its
 contents — it holds device tokens).
 

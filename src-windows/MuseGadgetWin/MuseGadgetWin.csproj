@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- WinForms + WinRT (Windows.Devices.Bluetooth.*) via the Windows SDK
+         projection. EnableWindowsTargeting lets this build on Linux. -->
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>MuseGadgetWin</RootNamespace>
+    <AssemblyName>MuseGadgetSetup</AssemblyName>
+    <Version>0.2.0</Version>
+    <!-- The published single-file exe is named MuseGadgetSetup.exe in the
+         Release because it IS the setup: on first double-click it installs
+         itself as MuseGadgetWin.exe and relaunches (SelfInstaller). -->
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MuseGadget.Core\MuseGadget.Core.csproj" />
+  </ItemGroup>
+</Project>

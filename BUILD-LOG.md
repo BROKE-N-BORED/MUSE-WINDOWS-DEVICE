@@ -193,3 +193,110 @@ route (no upstream `sdk/` content included):
   returned blob SHA `4fe17ce0f38eb535f591de9a0daf319ccc8223b5` and the
   expected content. (A docs-only follow-up commit updates this log entry;
   its SHA is reported in the build report, not in this file.)
+
+---
+
+## v0.2.0 — cross-built single exe (2026-12-09, supersedes the Actions route above)
+
+Why this section exists: the Actions route never produced an installer —
+Run #1 of `build-windows.yml` died in 4 seconds because Joshua's GitHub
+account is locked for Actions billing ("account is locked due to a
+billing issue"). That lock affects **Actions only**; pushing files and
+creating Releases are unaffected and were never blocked by it. Rather
+than wait on it, the builder was replaced: the exe is cross-built on
+this Linux VM. The workflow file stays in the repo, unused by this build.
+
+### .NET SDK acquisition
+
+`dotnet-install.sh` (https://dot.net/v1/dotnet-install.sh, channel 8.0)
+into `~/workspace/dotnet/` — **worked**: .NET SDK 8.0.428 / runtime
+8.0.34 (`dotnet --info` verified). One cosmetic wrinkle: tar printed
+"Cannot change ownership to uid 2001" during extraction; the SDK is
+fully functional despite it. No apt used. Big downloads/state were kept
+in the workspace (`TMPDIR`, `NUGET_PACKAGES` under `~/workspace/tmp-dotnet`),
+not the 512 MB `/tmp` tmpfs.
+
+### The C# port (`src-windows/`, additive — Python untouched)
+
+- `MuseGadget.Core` (net8.0): pairing v5, BLE framing, identity/state.
+  HKDF-SHA256 is hand-rolled over HMACSHA256 (the protocol needs
+  expand-only for the direction keys; .NET's HKDF.DeriveKey always does
+  extract+expand). P-256 public points for the test scalars are computed
+  with a small Jacobian scalar-multiplication (used for key import /
+  self-test only).
+- `MuseGadgetWin` (net8.0-windows10.0.19041.0, WinForms,
+  `EnableWindowsTargeting=true`): ONE self-contained single-file exe.
+  The WinRT BLE peripheral (`GattServiceProvider`) is merged into the
+  app — no helper process. Two compiler-verified fixes vs the
+  never-compiled v0.1 BleHelper source: the write-request state enum
+  handling (respond to unprepared writes, let prepared writes throw),
+  and advertisement — the 19041 .NET projection exposes no
+  `Advertisement` property on `GattServiceProvider`, so the provider
+  advertises its GATT service itself while a companion
+  `BluetoothLEAdvertisementPublisher` carries the local name, service
+  UUID and the 0xFFFF/0x00 manufacturer flag.
+- Self-installing: the published exe is named `MuseGadgetSetup.exe`
+  because it IS the setup — first double-click copies it to
+  `%LocalAppData%\Programs\MuseGadgetWin\MuseGadgetWin.exe`, creates
+  Desktop + Start Menu shortcuts (+ a "Remove Muse Gadget" shortcut),
+  and relaunches from the installed location. `--portable` runs in
+  place; `--uninstall` removes shortcuts/auto-start and deletes the
+  program folder (pairing state kept); `--selftest` runs the vector
+  self-test and writes `selftest-result.txt`. GUI auto-start is an
+  in-app checkbox (Startup-folder shortcut).
+
+### Verification (this VM)
+
+```
+dotnet run --project src-windows/MuseGadget.SelfTest (Release)
+  transcript_hash, mobile_tx_key, mobile_rx_key, session_id,
+  device_pub_from_scalar_2, mobile_pub_from_scalar_1, ecdh_secret,
+  hello_device_pub, hello_session_id, hello_transcript_hash,
+  client_finished_decrypt, client_finished_accepted, confirmed_sealed,
+  bad_hello_rejected, ble_framing_roundtrip,
+  identity_locally_administered
+SELFTEST RESULT: ALL PASS   (16/16 — community_app_v5 vector reproduces in C#)
+
+PYTHONPATH=/tmp/mgw-deps:src:tests python3 -m unittest tests.test_all tests.test_packaging
+Ran 27 tests — OK   (Python suite untouched and still green)
+
+dotnet publish src-windows/MuseGadgetWin -c Release -r win-x64 \
+  --self-contained true -p:PublishSingleFile=true
+build-win/MuseGadgetSetup.exe:
+  file:    PE32+ executable (GUI) x86-64, for MS Windows
+  size:    178,987,601 bytes (171 MB — self-contained .NET + WinForms +
+           WinRT projection; large, but zero prerequisites on the laptop)
+  sha256:  e0712d9921e108240932741170a89dae73c0abb9e27b922317d481f161fd1e70
+```
+
+### Stub .bat trap removed
+
+The v0.1 root `.bat` files (which in the v0.2 packaging pass had become
+stubs telling the user to go download a Release that did not exist yet —
+in a cmd window) are **deleted** in this push. A repo download must
+never lead to a terminal window pointing at nothing. This README links
+no specific Release tag; the Release is created as the normal finishing
+step once this push lands, and only read-back from the public API makes
+it real.
+
+### Release status at push time
+
+**Not yet created.** The verified asset ready for the Release step is
+`build-win/MuseGadgetSetup.exe` (size + SHA-256 above; kept locally in
+the build folder, not committed — it is a 171 MB binary). The Release is
+published through the GitHub website with the owner's signed-in browser
+session (the connector has `push_files` but no release tool), exactly
+like every prior BROKE-N-BORED project. Do not treat the v0.2.0 Release
+as existing until `releases/tags/v0.2.0` reads back with the
+`MuseGadgetSetup.exe` asset listed.
+
+### NOT verified (unchanged honesty list)
+
+- **The exe has never run on Windows.** Cross-built and PE-verified
+  here only. First real run = the install on Fauve's Acer.
+- **BLE pairing with the real Muse app — not tested.** First test is
+  on her laptop, with her phone and her Muse account.
+- **WinForms GUI on Windows** — compiled with EnableWindowsTargeting;
+  layout/first-run self-install flow unverified until that run.
+- **Acer adapter peripheral role** — unknown until the app runs there.
+- **Noise link / link.register** — still not ported (SPEC GAP-1).
