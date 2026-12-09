@@ -1,0 +1,110 @@
+name: Build Windows installer
+
+# The Windows build machine for this project: a real windows-latest runner.
+# On every push to main (and on manual dispatch) it tests, compiles
+# BleHelper, freezes the app into MuseGadgetWin.exe, builds the single
+# MuseGadgetSetup.exe installer with Inno Setup, and publishes/updates
+# the GitHub Release for the version in src/muse_gadget_win/__init__.py
+# with that installer as the asset (the tag is created by `gh release
+# create` at the built commit).
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "BUILD-LOG.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up .NET (for BleHelper)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Install Python build tools
+        run: python -m pip install --upgrade pip pyinstaller cryptography pillow pyyaml
+
+      - name: Run the test suite
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = "$PWD\src;$PWD\tests"
+          python -m unittest tests.test_all tests.test_packaging -v
+
+      - name: Build BleHelper (self-contained - no .NET runtime needed on the laptop)
+        run: dotnet publish src/BleHelper/BleHelper.csproj -c Release -r win-x64 --self-contained true -o build/blehelper
+
+      - name: Make the app icon
+        run: python tools/make_icon.py packaging/muse-gadget.ico
+
+      - name: Freeze the app into MuseGadgetWin.exe (PyInstaller)
+        run: pyinstaller --noconfirm --clean --windowed --name MuseGadgetWin --icon packaging/muse-gadget.ico --paths src --distpath build/dist --workpath build/pyi-work --specpath build src/MuseGadgetWin.pyw
+
+      - name: Assemble the install bundle
+        shell: pwsh
+        run: |
+          $bundle = "build/bundle/MuseGadgetWin"
+          New-Item -ItemType Directory -Force $bundle | Out-Null
+          Copy-Item -Recurse -Force build/dist/MuseGadgetWin/* $bundle
+          New-Item -ItemType Directory -Force "$bundle/BleHelper" | Out-Null
+          Copy-Item -Force build/blehelper/* "$bundle/BleHelper/"
+          if (-not (Test-Path "$bundle/MuseGadgetWin.exe")) { throw "MuseGadgetWin.exe missing from bundle" }
+          if (-not (Test-Path "$bundle/BleHelper/BleHelper.exe")) { throw "BleHelper.exe missing from bundle" }
+          Get-ChildItem -Recurse $bundle | Select-Object -First 40 FullName
+
+      - name: Build MuseGadgetSetup.exe (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          if (-not (Test-Path $iscc)) { $iscc = (Get-Command ISCC.exe -ErrorAction Stop).Source }
+          & $iscc packaging/installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
+          Get-Item build/output/MuseGadgetSetup.exe | Select-Object FullName, Length
+
+      - name: Upload the installer as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MuseGadgetSetup
+          path: build/output/MuseGadgetSetup.exe
+
+      - name: Publish / update the GitHub Release for this version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VER=$(python -c "import re; print(re.search(r'__version__ = \"([^\"]+)\"', open('src/muse_gadget_win/__init__.py').read()).group(1))")
+          TAG="v$VER"
+          echo "Release tag: $TAG at $GITHUB_SHA"
+          cat > release-notes.md <<'NOTES'
+          Windows-built release: one executable installer, nothing else to install first.
+
+          Install: download MuseGadgetSetup.exe below, double-click it, finish the wizard, open Muse Gadget for Windows from the desktop shortcut, paste the SDK token from the laptop owner's OWN gadgets.muse.ai account, and click Pair. No Python, no .NET, no terminal, no .bat files.
+
+          What's in it: MuseGadgetWin.exe (the app, frozen with PyInstaller) + BleHelper.exe (Bluetooth helper, compiled self-contained with .NET on a Windows builder) in one Inno Setup installer with desktop/Start Menu shortcuts and an uninstaller.
+
+          Verified: the Python test suite (18 protocol tests + packaging checks) runs and passes in this same Windows build before the installer is made.
+          NOT yet verified: BLE pairing against the real Muse app - the first pairing test is still on Fauve's Acer with her phone and her Muse account. The post-pairing Noise link is v0.2-protocol work (SPEC.md GAP-1) and is not in this build.
+          NOTES
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" build/output/MuseGadgetSetup.exe --clobber
+            gh release edit "$TAG" --title "Muse Gadget for Windows $TAG" --notes-file release-notes.md
+          else
+            gh release create "$TAG" build/output/MuseGadgetSetup.exe --title "Muse Gadget for Windows $TAG" --notes-file release-notes.md --target "$GITHUB_SHA"
+          fi
+          gh release view "$TAG" --json url,tagName,assets --jq '{url, tagName, assets: [.assets[] | {name, size}]}'
