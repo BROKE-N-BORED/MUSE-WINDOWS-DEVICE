@@ -90,4 +90,17 @@ created by Joshua, confirmed empty before push). Published files: this
 repo's own source, docs, tests and packaging only — no upstream clone.
 Commit + read-back verification recorded below once pushed.
 
-<!-- PUBLISH-RECORD -->
+Published 2026-12-09 via the GitHub connector's `push_files` snapshot
+route (no upstream `sdk/` content included):
+
+- Initial provider commit: `8083aed6c3fcf9a6803921cf03997869c4105a18`
+  ("Initial commit" — the provider's repository initialisation, as the
+  snapshot-push guide warns can happen on an empty repo).
+- Snapshot commit: `bb2969e9c6228d6fb8c9e14786ab632936a7111c`
+  ("Muse Gadget for Windows v0.1: BLE pairing v5 port, GUI, BleHelper,
+  SPEC + tests") — 29 files.
+- Read-back verified after the push: `list_commits` head =
+  `bb2969e9…` with parent `8083aed6…`; `get_file_contents` for `SPEC.md`
+  returned blob SHA `4fe17ce0f38eb535f591de9a0daf319ccc8223b5` and the
+  expected content. (A docs-only follow-up commit updates this log entry;
+  its SHA is reported in the build report, not in this file.)
