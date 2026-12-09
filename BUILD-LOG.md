@@ -61,6 +61,30 @@ completes — see the "v0.2.0 build record" section at the end of this
 file. BLE pairing on Fauve's Acer remains **NOT verified** (first test
 is on her laptop, with her phone/account), exactly as in v0.1.
 
+## v0.2.0 build record
+
+- Push (2026-12-09): all v0.2.0 files EXCEPT the workflow pushed via the
+  GitHub connector — head `66147ecfaa1c13aa286fb42c79f1b90007aad2d2`
+  (read back via `list_commits` / commits API).
+- **BLOCKER — workflow file cannot be pushed by the Muse GitHub App:**
+  `push_files` (git/trees) and `create_or_update_file` (contents API)
+  both returned `403 Resource not accessible by integration` for
+  `.github/workflows/build-windows.yml` only; the other 13 files pushed
+  fine through the same endpoints in the same session. This is GitHub's
+  rule: an app token without the Workflows permission cannot create or
+  update Actions workflow files. The workflow file is complete and
+  tested locally (YAML parses; packaging tests assert its contents) and
+  must be added ONCE through the repo owner's own GitHub web session
+  (GitHub web UI → Add file → Create new file →
+  `.github/workflows/build-windows.yml`, paste the file from this repo's
+  local build folder / this log's companion). That single web commit
+  triggers the build; the workflow then creates the v0.2.0 Release with
+  `MuseGadgetSetup.exe` itself. Until that commit exists, there is no
+  Actions run and no v0.2.0 Release — do not claim either.
+- Installer verification (PE type, size, SHA-256, payload listing) is
+  pending that first run; the release asset will be downloadable
+  publicly and verified then.
+
 ---
 
 # BUILD-LOG — Muse Gadget for Windows v0.1
