@@ -300,3 +300,278 @@ as existing until `releases/tags/v0.2.0` reads back with the
   layout/first-run self-install flow unverified until that run.
 - **Acer adapter peripheral role** — unknown until the app runs there.
 - **Noise link / link.register** — still not ported (SPEC GAP-1).
+
+---
+
+## v0.2.0 — release-exe shrink pass (2026-12-09, local only, NOT pushed)
+
+Why: the original self-contained single-file exe (178,987,601 bytes)
+could not be handed to the GitHub Release through the Muse **browser
+tool** — its file hand-off refused it ("browser input files exceed the
+classification size limit"). Framing, stated plainly: that limit is the
+browser tool's alone. It is **not** a GitHub limit (GitHub release
+assets allow up to 2 GB) and **not** a code-push limit (the connector
+push is already done). Direct git/SSH from this VM is blocked by the
+proxy and git-lfs is not installed, so the browser upload remains the
+release-asset route and the exe had to get smaller.
+
+Measured candidates (all `dotnet publish`, Release, win-x64,
+self-contained unless noted; same source, packaging flags only):
+
+| # | Candidate | Size (bytes) | SHA-256 | Verdict |
+|---|-----------|--------------|---------|---------|
+| 0 | Original single-file (baseline) | 178,987,601 | `e0712d9921e108240932741170a89dae73c0abb9e27b922317d481f161fd1e70` | too big for the browser hand-off |
+| 1 | \+ `EnableCompressionInSingleFile=true` | 74,254,821 | `261b70917b205221cfa53d4616046149da26053c975bce8bf62c4556bb92dc3e` | works, PE32+ GUI x86-64 |
+| 2 | \+ `PublishTrimmed=true`, `TrimMode=partial` | **46,277,090** | `309ff3ece126052ec13d7074310dce9eba46abe95b3694d1df0a067ab5d3a37b` | **winner — see below** |
+| 3 | Folder publish (trimmed partial, not single-file), zipped `-9` | 48,183,112 (zip) / 119,463,035 uncompressed, 180 files | `fda03cc79d3c64e6596995a1b4e66defdaaad77342d6c1387bb6fd9f870f173b` | zip is LARGER than candidate 2's exe — rejected |
+
+Candidate 2 details:
+
+- The SDK hard-errors on WinForms trimming by default
+  (`NETSDK1175: Windows Forms is not supported or recommended with
+  trimming enabled`); the publish only proceeds with the SDK's own
+  escape hatch `-p:_SuppressWinFormsTrimError=true`. With it, the
+  publish succeeds with **zero ILLink trim warnings** in the log.
+- No `TrimmerRootAssembly` entries were added: there were no trim
+  failures or warnings for them to fix, and rooting the WinRT
+  projection would only grow the file. Partial (not full) trim mode
+  was used precisely to lower the WinRT/BLE reflection risk.
+- `file`: `PE32+ executable (GUI) x86-64, for MS Windows, 10 sections`
+  — same as the baseline.
+- C# self-test after the trimmed publish: **16/16, SELFTEST RESULT:
+  ALL PASS** (`dotnet run --project src-windows/MuseGadget.SelfTest
+  -c Release`; the `community_app_v5` vector still reproduces).
+  Honest scope: the self-test exercises the Core library built
+  untrimmed on Linux; the trimmed Windows exe itself cannot run on
+  this VM, so the trimmed build's WinRT/BLE runtime behaviour is
+  unverified until its first run on Windows — the same first-run
+  caveat the whole cross-built exe already carries.
+- Net effect: 178,987,601 → 46,277,090 bytes (**74% smaller**), fully
+  self-contained, no new prerequisites on the laptop, and **under
+  150 MB** — no candidate needed to exceed that line.
+
+**Deliverable:** `build-win/release-candidate/MuseGadgetSetup.exe`
+= candidate 2 (46,277,090 bytes, SHA-256 `309ff3ec…` above). The loose
+`*_cor3.dll` files in the publish folder are not part of the asset —
+the single-file exe alone was the deliverable definition in the
+original build too.
+
+### Additional fallback candidate — tiny bootstrapper (also built)
+
+For if even ~46 MB ever hits a hand-off limit:
+`build-win/release-candidate/bootstrapper/`
+
+- `MuseGadgetSetup.exe` — **14,336 bytes**, SHA-256
+  `1047ed02e33df32f54232bed6db0f637a2164ace3d054c681e3276b27de5ccc4`,
+  `file`: PE32 executable (GUI) Mono/.Net assembly. It targets
+  **.NET Framework 4.8, which ships inside Windows 10**, so it runs on
+  a stock laptop with nothing installed (source:
+  `src-windows/MuseGadget.Bootstrapper/`, new in this pass, local).
+  Ships with its 169-byte `MuseGadgetSetup.exe.config`.
+- `MuseGadgetApp-win-x64.zip` — **6,436,149 bytes**, SHA-256
+  `7b7d975841e08bd720a51ad156f005969c9b6af98dd4db1f0746898a8a310beb`:
+  the framework-dependent single-file app publish (25,651,932 bytes
+  unzipped) that the bootstrapper downloads at first run.
+- How first run works (still exactly one double-click, zero extra user
+  steps): the bootstrapper shows a progress window → downloads
+  Microsoft's official `dotnet-install.ps1` from dot.net and installs
+  the .NET 8 Windows Desktop runtime **per-user, no admin prompt**,
+  into `%LocalAppData%\Programs\MuseGadgetWin\runtime` → downloads
+  `MuseGadgetApp-win-x64.zip` from the v0.2.0 GitHub Release →
+  extracts it beside the runtime, sets the user `DOTNET_ROOT` →
+  launches the app exe, whose own SelfInstaller then copies it to
+  `MuseGadgetWin.exe`, creates the shortcuts and relaunches.
+  Costs/requirements: internet on first run, and the payload zip must
+  also be a Release asset (the bootstrapper fetches it from the
+  release URL). Never run on Windows here — same first-run caveat.
+
+---
+
+## v0.2.2 — GUI rebuild (2026-12-09, local only, NOT pushed, no Release)
+
+Why: Joshua ran v0.2.1 on Fauve's Acer and reported the UI was "all
+tucked up and confusing": he pasted the SDK token, clicked "Save SDK
+token to this device", and could not tell anything had happened (the
+only feedback was one line in the log at the bottom), with Pair a
+separate second step he still had to find.
+
+What changed — `src-windows/MuseGadgetWin/MainForm.cs` ONLY (layout and
+form-level wiring; protocol, PairFlow, BleServer, SetupController,
+SelfInstaller and Core untouched; the only other edits are the version
+strings: `AppVersion` 0.2.0 → 0.2.2 and csproj `<Version>`):
+
+- Roomy window: 780x660 client (min 640x540), Segoe UI 11pt base,
+  20px padding, fixed generous row heights — nothing crammed at
+  1366x768.
+- A large bold status headline (16pt) at the top always states where
+  things stand in plain words: "Step 1: paste the SDK token",
+  "Token saved ✓ — ready to pair", "PAIRING OPEN — 9:41 left — now
+  use the phone: choose MuseGadgetXXXXXX", "Paired ✓", etc.
+- The two-paragraph warning no longer fills the window: the main view
+  carries two short lines ("Pairs only to the Muse account that made
+  the token you paste. Pairing gives that Muse the same access as
+  this Windows account.") and the FULL original warning text —
+  substance unchanged — is behind a "Read the full warning" button
+  that shows it in a dialog.
+- Token area: if a token is already saved on the machine it shows
+  "SDK token: saved on this laptop ✓" with a "Replace token" button
+  instead of an empty box.
+- ONE primary button, big and full-width: "Save token and start
+  pairing". One click saves the token (if one is in the box), confirms
+  "Token saved ✓" in the headline, and starts pairing immediately.
+  Empty box + no saved token → headline says "Paste the SDK token
+  first" and nothing else happens. Invalid token → headline + dialog
+  say so at once.
+- During pairing the headline carries the live countdown (1s timer)
+  and the device name; the log stays below as secondary detail.
+  Every button click changes the headline immediately — no silent
+  actions.
+- Device name / node ID / paired status and the autostart checkbox
+  sit small in a bottom strip.
+
+Verification (this VM):
+
+```
+dotnet build src-windows/MuseGadgetWin -c Release -r win-x64
+  Build succeeded — 0 errors (1 pre-existing CS0067 warning in
+  BleServer.cs, untouched)
+
+dotnet run --project src-windows/MuseGadget.SelfTest -c Release
+  16 PASS lines — SELFTEST RESULT: ALL PASS (16/16)
+
+PYTHONPATH=/tmp/mgw-deps:src:tests python3 -m unittest tests.test_all tests.test_packaging
+  Ran 27 tests — OK (27/27)
+  (Note: /tmp/mgw-deps had lost the `cryptography` package since the
+  earlier session — reinstalled via pip before this run; first attempt
+  failed on that import only, no test failures.)
+
+dotnet publish src-windows/MuseGadgetWin -c Release -r win-x64 \
+  --self-contained true -p:PublishSingleFile=true \
+  -p:EnableCompressionInSingleFile=true \
+  -o build-win/release-candidate-v022
+  — EXACTLY the v0.2.1 flags. NO trimming of any kind (trimming
+  disabled built-in COM and broke v0.2.0 — not repeated).
+```
+
+**Release candidate:** `build-win/release-candidate-v022/MuseGadgetSetup.exe`
+
+```
+  file:    PE32+ executable (GUI) x86-64, for MS Windows, 10 sections
+  size:    74,257,079 bytes (v0.2.1 was 74,254,821 — +2,258 B of GUI code)
+  sha256:  b9e202475bf48ccc42c57de400427cf8f5e8433bedcde796b935458517f9fb09
+```
+
+(The loose `*_cor3.dll`/`.pdb` files in that folder are publish
+byproducts, not part of the asset — the single-file exe alone is the
+deliverable, same as v0.2.1.)
+
+### NOT verified (unchanged honesty list)
+
+- **The exe has never run on Windows** — the new layout is compiled
+  and PE-verified here only. First real run of the new GUI = the
+  install on Fauve's Acer; headline/countdown behaviour on a live
+  pairing is unverified until then.
+- BLE pairing with the real Muse app — not tested.
+- Acer adapter peripheral role — unknown until the app runs there.
+- Noise link / link.register — still not ported (SPEC GAP-1).
+
+Release status: **not published, nothing pushed** — publishing is the
+parent's step, after read-back verification like prior versions.
+
+## v0.2.3 — PairFlow ordering fix + adapter diagnostics (2026-12-09, local only, NOT pushed, no Release)
+
+Why: on Fauve's Acer the v0.2.1/v0.2.2 log printed "Pairing is OPEN
+for 10 minutes" and THEN "Pairing could not start" — the OPEN line
+was a lie told before the failure. Found in a parent code audit.
+
+What changed:
+
+1. `src-windows/MuseGadgetWin/PairFlow.cs` — BUG FIX (ordering):
+   `PairAsync` called `onOpen(...)` BEFORE
+   `await transport.StartAsync(...)`. The form's onOpen prints
+   "Pairing is OPEN", so a StartAsync failure (the peripheral-role
+   throw) surfaced only after a false OPEN. Now StartAsync is
+   awaited first and onOpen fires only after it succeeds; if
+   StartAsync throws, onOpen never fires and the failure is what
+   the user sees. SetupWindow payload unchanged.
+
+2. `src-windows/MuseGadgetWin/BleServer.cs` — DIAGNOSTICS:
+   `StartAsync` now calls a new `LogAdapterReport(adapter)` right
+   after `BluetoothAdapter.GetDefaultAsync()` and before the
+   peripheral-role gate. It logs, in plain lines via the existing
+   Log event: adapter device id, adapter Bluetooth address (MAC),
+   `low_energy_supported`, `central_role_supported`,
+   `peripheral_role_supported`, and the Bluetooth radio name +
+   state from `Windows.Devices.Radios.Radio.GetRadiosAsync()`
+   (Kind == Bluetooth); if the radio query throws, it logs that
+   honestly instead. The IsPeripheralRoleSupported check itself
+   is UNCHANGED — it stays the gate, nothing bypassed.
+
+3. Version strings: `AppVersion` 0.2.2 → 0.2.3 (MuseApi.cs) and
+   csproj `<Version>` 0.2.2 → 0.2.3. Nothing else touched.
+
+Verification (this VM):
+
+```
+dotnet build src-windows/MuseGadgetWin -c Release -r win-x64
+  Build succeeded — 0 errors (1 pre-existing CS0067 warning,
+  BleServer.CentralDisconnected, pre-dates this change)
+
+dotnet run --project src-windows/MuseGadget.SelfTest -c Release
+  16 PASS lines — SELFTEST RESULT: ALL PASS (16/16)
+
+PYTHONPATH=/tmp/mgw-deps:src:tests python3 -m unittest tests.test_all tests.test_packaging
+  Ran 27 tests — OK (27/27)
+
+dotnet publish src-windows/MuseGadgetWin -c Release -r win-x64 \
+  --self-contained true -p:PublishSingleFile=true \
+  -p:EnableCompressionInSingleFile=true \
+  -o build-win/release-candidate-v023
+  — EXACTLY the v0.2.1/v0.2.2 flags. NO trimming of any kind.
+```
+
+**Release candidate:** `build-win/release-candidate-v023/MuseGadgetSetup.exe`
+
+```
+  file:    PE32+ executable (GUI) x86-64, for MS Windows, 10 sections
+  size:    74,258,319 bytes (v0.2.2 was 74,257,079 — +1,240 B)
+  sha256:  6b41dbf429364dd0e9ee6946b36e87db0645eada4658b553d0ef674bb37cc935
+```
+
+### NOT verified (unchanged honesty list)
+
+- **The exe has never run on Windows** — the adapter-report lines
+  and the fixed OPEN ordering are compiled and PE-verified here
+  only. First real run = Fauve's Acer.
+- BLE pairing with the real Muse app — not tested.
+- Whether the Acer's Intel AC 7265 ever reports peripheral role
+  true under Windows — the new report will show exactly what
+  Windows reports, in one shot, on the next run there.
+- Noise link / link.register — still not ported (SPEC GAP-1).
+
+Release status: **not published, nothing pushed** — publishing is
+the parent's step.
+
+---
+
+## v0.3.0 — carbon-copy from XP installed Linux gadget (2026-12-13)
+
+Joshua directed a carbon copy of the working Linux version instead of
+the v0.2 reimplementation. Source was the installed `musegadget` tree
+on XP (49 files, program files only; no pairing state or tokens).
+33 engine files byte-identical, 16 changed for Windows, plus
+`_platform.py`; see `carbon-port/windows/UPSTREAM-DIFF.md`.
+WinRT Bluetooth is `GattServiceProvider` only (the v0.2.3 invalid
+companion advertisement is gone).
+
+Tests: engine 32/32, packaging 24/24. Asset `MuseGadgetWin.exe`,
+89,064,009 bytes, SHA-256
+`f58a790bf43ab24d2ea2b004e2e38a55d50819bc069d2a17767b512eb3809751`,
+PE32+ GUI x86-64, single-file compressed, PublishTrimmed=false.
+Source pushed 2026-12-13 as commit
+`2b373274a38b653b45a057ffbb570b7178a1017f` (71 files).
+
+NOT verified: v0.3.0 has not run on Fauve's Acer. Windows Bluetooth
+friendly-name discovery/acceptance by the Muse app, pairing, Noise
+registration, PowerShell, and auto-start all remain real-laptop tests.
+Targus/Realtek peripheral-role adapter required; Fauve's own token only.
