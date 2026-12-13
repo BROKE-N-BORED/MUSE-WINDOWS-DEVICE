@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!--
+      TFM note (2026-12-13, offline build): the only Windows SDK ref pack in
+      the local NuGet cache is microsoft.windows.sdk.net.ref 10.0.19041.56,
+      so net8.0-windows10.0.18362.0 cannot restore offline. We target
+      19041 for the API surface but declare a 18362 floor, and the code
+      calls no API newer than Windows 10 1903 / build 18362 (newest used:
+      StartedWithoutAllAdvertisementData, 18362). See WINRT-BLE-NOTES.md.
+      If a 18362 ref pack is ever cached, switch the TFM outright.
+    -->
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.18362.0</SupportedOSPlatformVersion>
+    <TargetPlatformMinVersion>10.0.18362.0</TargetPlatformMinVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>MuseGadgetWin</RootNamespace>
+    <AssemblyName>MuseGadgetWin</AssemblyName>
+    <Version>0.3.0</Version>
+    <!-- NO trimming, ever: v0.2.0 trimming killed built-in COM, which
+         WinRT/Bluetooth needs. Single-file + compression only. -->
+    <PublishTrimmed>false</PublishTrimmed>
+    <!-- Engine payload (CPython + carbon-copy Python engine). Packaging
+         supplies it; a dev build without it still compiles and the GUI
+         says plainly that the engine payload is missing.
+         Override with -p:PayloadZip=<path>. -->
+    <PayloadZip Condition="'$(PayloadZip)' == ''">payload.zip</PayloadZip>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(PayloadZip)" LogicalName="payload.zip"
+                      Condition="Exists('$(PayloadZip)')" />
+  </ItemGroup>
+</Project>
